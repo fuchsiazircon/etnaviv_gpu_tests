@@ -124,6 +124,7 @@ int etnaviv_cl_test_gc7000(int argc, char *argv[])
 int main(int argc, char *argv[])
 #endif
 {
+
     struct drm_test_info *info;
     struct etna_bo *bmp, *code;
     static const size_t out_size = 65536;
@@ -132,40 +133,44 @@ int main(int argc, char *argv[])
         return 1;
     }
 
-    code = etna_bo_new(info->dev, code_size, DRM_ETNA_GEM_CACHE_UNCACHED);
-    if (!code) {
-        fprintf(stderr, "Unable to allocate buffer\n");
-        goto out;
+    int res = 0;
+    for (int i = 0; i < 2; i++) {
+      code = etna_bo_new(info->dev, code_size, DRM_ETNA_GEM_CACHE_UNCACHED);
+      if (!code) {
+          fprintf(stderr, "Unable to allocate buffer\n");
+          goto out;
+      }
+      memcpy(etna_bo_map(code), hello_code, sizeof(hello_code));
+
+      bmp = etna_bo_new(info->dev, out_size, DRM_ETNA_GEM_CACHE_UNCACHED);
+      if (!bmp) {
+          fprintf(stderr, "Unable to allocate buffer\n");
+          goto out;
+      }
+      memset(etna_bo_map(bmp), 0xFF, out_size);
+
+      /* generate command sequence */
+      gen_cmd_stream(info->stream, code, bmp);
+
+      etna_cmd_stream_finish(info->stream);
+
+      const unsigned char *data = etna_bo_map(bmp);
+
+      const char kHelloWorld[] = "Hello, World!";
+      if (strncmp((char*)data, kHelloWorld, sizeof(kHelloWorld)) != 0) {
+          printf("Unexpected result on iteration %d:\n", i);
+          for(int i=0; i<0x100; ++i) {
+              printf("%02x ", data[i]);
+          }
+          printf("\n");
+          res = 1;
+          goto out;
+      }
     }
-    memcpy(etna_bo_map(code), hello_code, sizeof(hello_code));
-
-    bmp = etna_bo_new(info->dev, out_size, DRM_ETNA_GEM_CACHE_UNCACHED);
-    if (!bmp) {
-        fprintf(stderr, "Unable to allocate buffer\n");
-        goto out;
-    }
-    memset(etna_bo_map(bmp), 0xFF, out_size);
-
-    /* generate command sequence */
-    gen_cmd_stream(info->stream, code, bmp);
-
-    etna_cmd_stream_finish(info->stream);
-
-    const unsigned char *data = etna_bo_map(bmp);
-
-    const char kHelloWorld[] = "Hello, World!";
-    if (strncmp((char*)data, kHelloWorld, sizeof(kHelloWorld)) == 0) {
-        drm_test_teardown(info);
-        return 0;
-    }
-
-    printf("Unexpected result:\n");
-    for(int i=0; i<0x100; ++i) {
-        printf("%02x ", data[i]);
-    }
-    printf("\n");
-
 out:
+#if defined(__Fuchsia__)
+    etna_stop_ringbuffer(info->stream);
+#endif
     drm_test_teardown(info);
-    return 1;
+    return res;
 }
