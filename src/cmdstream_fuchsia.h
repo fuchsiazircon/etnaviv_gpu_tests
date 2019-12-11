@@ -38,6 +38,7 @@ struct etna_bo* etna_bo_new(void* dev, uint32_t size, uint32_t flags);
 void* etna_bo_map(struct etna_bo* bo);
 
 void etna_cmd_stream_finish(struct etna_cmd_stream* stream);
+void etna_stop_ringbuffer(struct etna_cmd_stream* stream);
 
 struct drm_test_info* drm_test_setup(int argc, char** argv);
 void drm_test_teardown(struct drm_test_info* info);
